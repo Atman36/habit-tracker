@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils';
 import React from 'react';
 import { useTranslations, useLanguage } from '@/components/LanguageProvider';
 import { formatStreakUnit } from '@/lib/formatStreakUnit';
+import { parseStoredCompletionDate } from '@/lib/parseStoredCompletionDate';
 
 interface StatsOverviewProps {
   habits: Habit[];
@@ -77,11 +78,12 @@ export function StatsOverview({ habits }: StatsOverviewProps) {
   const bestStreak = habits.length > 0 ? Math.max(...habits.map(h => h.streak), 0) : 0;
 
   const totalCompletionsLast30Days = habits.reduce((sum, habit) => {
-    const habitCompletionsInInterval = habit.completions.filter(c => {
-      const compDate = parseISO(c.date);
-      return c.status === 'completed' && compDate >= last30DaysInterval.start && compDate <= last30DaysInterval.end;
-    }).length;
-    return sum + habitCompletionsInInterval;
+    for (const completion of habit.completions) {
+      if (completion.status !== 'completed') continue;
+      const compDate = parseStoredCompletionDate(completion.date);
+      if (compDate && compDate >= last30DaysInterval.start && compDate <= last30DaysInterval.end) sum++;
+    }
+    return sum;
   }, 0);
 
   const getMotivationalMessage = () => {
