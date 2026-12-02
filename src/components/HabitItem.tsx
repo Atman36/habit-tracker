@@ -1,12 +1,12 @@
 'use client';
 
 import { useMemo } from 'react';
-import type { Habit, HabitStatus, IconOption, UserDefinedCategory } from '@/lib/types';
+import type { Habit, HabitCompletion, HabitStatus, IconOption, UserDefinedCategory } from '@/lib/types';
 import { Card, CardContent, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { getIconComponent, availableIcons as allAvailableIcons, defaultIconKey } from '@/components/icons';
-import { format, parseISO, startOfWeek, startOfDay, addDays, isAfter, isSameDay } from 'date-fns';
+import { format, startOfWeek, startOfDay, addDays, isAfter, isSameDay } from 'date-fns';
 import { enUS, ru } from 'date-fns/locale';
 import { Flame, Trash2, TrendingUp, CalendarDays, Check, X, Plus, Shield, AlertTriangle, RotateCcw, Hand, SkipForward, GripVertical } from 'lucide-react';
 import { useSortable } from '@dnd-kit/sortable';
@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/accordion";
 import { useTranslations, useLanguage } from '@/components/LanguageProvider';
 import { getLocalizedIconName } from '@/lib/iconLocalization';
+import { parseStoredCompletionDate } from '@/lib/parseStoredCompletionDate';
 
 interface HabitItemProps {
   habit: Habit;
@@ -391,6 +392,15 @@ export function HabitItem({
     </div>
   );
 
+  const history: { completion: HabitCompletion; date: Date }[] = [];
+  if (!isCompactHabitView) {
+    for (const completion of habit.completions) {
+      const date = parseStoredCompletionDate(completion.date);
+      if (date) history.push({ completion, date });
+    }
+    history.sort((a, b) => b.date.getTime() - a.date.getTime());
+  }
+
   return (
     <Card
       ref={setNodeRef}
@@ -500,13 +510,11 @@ export function HabitItem({
                 </div>
               </AccordionTrigger>
               <AccordionContent>
-                {habit.completions.length > 0 ? (
+                {history.length > 0 ? (
                   <ul className="space-y-1 text-sm text-muted-foreground max-h-32 overflow-y-auto">
-                    {[...habit.completions]
-                      .sort((a,b) => parseISO(b.date).getTime() - parseISO(a.date).getTime())
-                      .map(comp => (
+                    {history.map(({ completion: comp, date }) => (
                       <li key={comp.date} className="text-xs flex items-center">
-                        {format(parseISO(comp.date), 'PPP', { locale: dateLocale })}:
+                        {format(date, 'PPP', { locale: dateLocale })}:
                         {comp.status === 'completed' && (
                           <Check className={cn(
                               "h-3 w-3 ml-1.5",

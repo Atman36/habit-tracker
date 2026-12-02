@@ -19,6 +19,8 @@ interface ToastTranslations {
   exportEmptyDescription: string;
   exportSuccessTitle: string;
   exportSuccessDescription: string;
+  exportBlockedTitle: string;
+  exportBlockedDescription: (habitName: string) => string;
   importSuccessTitle: string;
   importSuccessDescription: (count: number) => string;
   importErrorTitle: string;
@@ -364,6 +366,8 @@ export const translations: Record<Language, TranslationContent> = {
       exportEmptyDescription: 'Add habits or categories before exporting.',
       exportSuccessTitle: 'Export ready',
       exportSuccessDescription: 'The habits-export.md file is ready to download.',
+      exportBlockedTitle: 'Export blocked',
+      exportBlockedDescription: (habitName) => `"${habitName}" has a missing, invalid, future, or duplicate completion date. No file was downloaded; your data is unchanged.`,
       importSuccessTitle: 'Import complete',
       importSuccessDescription: (count) => `${count} habits were imported successfully.`,
       importErrorTitle: 'Import error',
@@ -658,6 +662,8 @@ export const translations: Record<Language, TranslationContent> = {
       exportEmptyDescription: 'Добавьте привычки или категории перед экспортом.',
       exportSuccessTitle: 'Экспорт готов',
       exportSuccessDescription: 'Файл habits-export.md готов к скачиванию.',
+      exportBlockedTitle: 'Экспорт остановлен',
+      exportBlockedDescription: (habitName) => `В привычке «${habitName}» есть пропущенная, неверная, будущая или повторяющаяся дата отметки. Файл не скачан, ваши данные не изменены.`,
       importSuccessTitle: 'Импорт завершён',
       importSuccessDescription: (count) => `${count} привычек успешно импортировано.`,
       importErrorTitle: 'Ошибка импорта',

@@ -1,9 +1,17 @@
-import { format, isAfter, isValid, parseISO, startOfDay } from 'date-fns';
+import { endOfDay, format, isAfter, isValid, parseISO, startOfDay } from 'date-fns';
 import { availableIcons, defaultIconKey } from '@/components/icons';
 import { getGenericGoalFallback, getGoalFallbackForCategory, getLocalizedCategoryName } from '@/lib/iconLocalization';
 import type { Language } from '@/lib/translations';
 import { defaultLanguage } from '@/lib/translations';
 import type { Habit, HabitCompletion, HabitFrequency, HabitStatus, HabitType, UserDefinedCategory } from '@/lib/types';
+import { parseStoredCompletionDate } from '@/lib/parseStoredCompletionDate';
+
+export class HabitMarkdownExportError extends Error {
+  constructor(public readonly habitName: string) {
+    super(`Invalid completion date in habit: ${habitName}`);
+    this.name = 'HabitMarkdownExportError';
+  }
+}
 
 export interface ParsedImportData {
   habits: Omit<Habit, 'id' | 'streak'>[];
@@ -13,12 +21,9 @@ export interface ParsedImportData {
 const frequencies: HabitFrequency[] = ['daily', 'weekly', 'monthly'];
 const types: HabitType[] = ['positive', 'negative'];
 
-function parseLocalDay(value: string, now: Date): string {
-  const date = parseISO(value);
-  if (!isValid(date) || isAfter(startOfDay(date), startOfDay(now))) {
-    throw new Error(`Invalid completion date: ${value}`);
-  }
-  return format(date, 'yyyy-MM-dd');
+function getCompletionDay(value: unknown, latest: Date): string | null {
+  const date = typeof value === 'string' ? parseStoredCompletionDate(value.trim()) : null;
+  return date && !isAfter(date, latest) ? format(date, 'yyyy-MM-dd') : null;
 }
 
 function sectionHeadings(markdown: string, heading: string): RegExpMatchArray[] {
@@ -39,6 +44,7 @@ function parseHabitBlock(block: string, language: Language, now: Date): Omit<Hab
   const fields: Record<string, string> = {};
   const completions: HabitCompletion[] = [];
   const completionDates = new Set<string>();
+  const latest = endOfDay(now);
   let readingCompletions = false;
 
   for (const rawLine of block.split('\n')) {
@@ -58,7 +64,8 @@ function parseHabitBlock(block: string, language: Language, now: Date): Omit<Hab
     const completionMatch = /^- date: (.+?) \| status: (completed|failed|skipped)(?: \(Notes: (.*)\))?$/.exec(line);
     if (completionMatch) {
       if (!readingCompletions) throw new Error('Completion is outside its section');
-      const date = parseLocalDay(completionMatch[1].trim(), now);
+      const date = getCompletionDay(completionMatch[1], latest);
+      if (!date) throw new Error(`Invalid completion date: ${completionMatch[1].trim()}`);
       if (completionDates.has(date)) throw new Error(`Duplicate completion date: ${date}`);
       completionDates.add(date);
       completions.push({ date, status: completionMatch[2] as HabitStatus, ...(completionMatch[3] ? { notes: completionMatch[3] } : {}) });
@@ -156,13 +163,21 @@ export function formatHabitToMarkdown(
   habits: Habit[],
   userCategories: UserDefinedCategory[],
   language: Language = defaultLanguage,
+  now: Date = new Date(),
 ): string {
   let markdown = '# Habits Export\n\n';
   if (habits.length === 0) markdown += '## No Habits\n\n';
   const habitsByCategory: Record<string, Habit[]> = {};
   const unknownCategoryKey = language === 'ru' ? 'Без категории' : 'No category';
+  const latest = endOfDay(now);
 
   for (const habit of habits) {
+    const completionDates = habit.completions.length > 1 ? new Set<string>() : null;
+    for (const completion of habit.completions) {
+      const date = getCompletionDay(completion.date, latest);
+      if (!date || completionDates?.has(date)) throw new HabitMarkdownExportError(habit.name);
+      completionDates?.add(date);
+    }
     const iconKey = habit.icon || defaultIconKey;
     const categoryName = availableIcons[iconKey]?.category || unknownCategoryKey;
     (habitsByCategory[categoryName] ??= []).push(habit);
@@ -183,7 +198,7 @@ export function formatHabitToMarkdown(
       if (habit.completions.length > 0) {
         markdown += '- Completions:\n';
         for (const completion of [...habit.completions].sort((left, right) => left.date.localeCompare(right.date))) {
-          markdown += `  - date: ${completion.date} | status: ${completion.status}`;
+          markdown += `  - date: ${completion.date.trim()} | status: ${completion.status}`;
           if (completion.notes) markdown += ` (Notes: ${completion.notes})`;
           markdown += '\n';
         }

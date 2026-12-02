@@ -60,7 +60,7 @@ import { cn } from '@/lib/utils';
 import { availableIcons, defaultIconKey } from '@/components/icons';
 import { useTranslations, useLanguage } from '@/components/LanguageProvider';
 import { getDayProgress, getDayProgressColorClass } from '@/lib/dayProgress';
-import { formatHabitToMarkdown, parseHabitMarkdown } from '@/lib/habitMarkdown';
+import { formatHabitToMarkdown, HabitMarkdownExportError, parseHabitMarkdown } from '@/lib/habitMarkdown';
 import { recalculateAllStreaks } from '@/lib/streak';
 
 
@@ -178,7 +178,11 @@ export function HabitTrackerClient() {
           } else { 
             newCompletions = [...h.completions, { date, status: statusToSet }];
           }
-          newCompletions.sort((a,b) => a.date.localeCompare(b.date)); 
+          newCompletions.sort((a, b) => {
+            if (typeof a.date !== 'string') return typeof b.date !== 'string' ? 0 : 1;
+            if (typeof b.date !== 'string') return -1;
+            return a.date.localeCompare(b.date);
+          });
           return { ...h, completions: newCompletions };
         }
         return h;
@@ -239,7 +243,18 @@ export function HabitTrackerClient() {
         icon: h.icon || defaultIconKey,
         createdAt: h.createdAt || new Date().toISOString() 
     }));
-    const markdownContent = formatHabitToMarkdown(habitsToExport, userCategories, language);
+    let markdownContent: string;
+    try {
+      markdownContent = formatHabitToMarkdown(habitsToExport, userCategories, language);
+    } catch (error) {
+      if (!(error instanceof HabitMarkdownExportError)) throw error;
+      toast({
+        title: t.toasts.exportBlockedTitle,
+        description: t.toasts.exportBlockedDescription(error.habitName),
+        variant: 'destructive',
+      });
+      return;
+    }
     const blob = new Blob([markdownContent], { type: 'text/markdown;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
